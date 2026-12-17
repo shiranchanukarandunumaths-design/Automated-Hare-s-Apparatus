@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dual-Tube Water Level Calibration Lab (RC + Analog Comparator)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" id="statusDot"></div>
+      <div>
+        <h1>Dual-Tube RC Analog Comparator Lab</h1>
+        <p class="subtitle">Arduino Uno (V_ref = D6/AIN0 &bull; Tube 1 = A0 &bull; Tube 2 = A1 &bull; Timer1 ICP1) &mdash; 2 &times; 80 cm Parallel Tubes</p>
+      </div>
+    </div>
+
+    <div class="conn-controls">
+      <div class="field-inline">
+        <label for="portSelect">Port</label>
+        <select id="portSelect"></select>
+        <button class="btn btn-ghost" id="btnRefreshPorts" title="Refresh COM ports">&#x21bb;</button>
+      </div>
+      <button class="btn btn-primary" id="btnConnect">Connect</button>
+      <button class="btn btn-accent" id="btnUploadFw" title="Compile &amp; upload dual-tube firmware">Upload Firmware</button>
+      <span class="conn-badge" id="connBadge">Disconnected</span>
+    </div>
+  </header>
+
+  <div id="alertBanner" class="alert-banner hidden"></div>
+
+  <main class="layout">
+    <section class="card tube-panel">
+      <div class="card-header">
+        <h2>Parallel Tubes (Live)</h2>
+        <div class="chip-pair">
+          <span class="chip" id="chip1">T1: WAIT</span>
+          <span class="chip" id="chip2">T2: WAIT</span>
+        </div>
+      </div>
+
+      <div class="tube-stage">
+        <svg id="tubeSvg" viewBox="0 0 330 520" class="tube-svg" aria-label="Two parallel 80 cm water level tubes">
+          <defs>
+            <linearGradient id="waterGrad1" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#0284c7" />
+              <stop offset="50%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#0369a1" />
+            </linearGradient>
+            <linearGradient id="waterGrad2" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#059669" />
+              <stop offset="50%" stop-color="#34d399" />
+              <stop offset="100%" stop-color="#047857" />
+            </linearGradient>
+            <linearGradient id="copperGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#b45309" />
+              <stop offset="50%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#92400e" />
+            </linearGradient>
+            <clipPath id="tubeClip1"><rect x="78" y="34" width="26" height="446" rx="5" /></clipPath>
+            <clipPath id="tubeClip2"><rect x="214" y="34" width="26" height="446" rx="5" /></clipPath>
+          </defs>
+
+          <g id="rulerGroup"></g>
+
+          <text x="91" y="14" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="800">TUBE 1 (A0)</text>
+          <rect x="67" y="34" width="8" height="446" rx="2" fill="url(#copperGrad)" />
+          <rect x="107" y="34" width="8" height="446" rx="2" fill="url(#copperGrad)" />
+          <rect x="78" y="34" width="26" height="446" rx="5" fill="#0f172a" stroke="#475569" stroke-width="2" />
+          <g clip-path="url(#tubeClip1)">
+            <rect id="waterRect1" x="78" y="480" width="26" height="0" fill="url(#waterGrad1)" />
+            <line id="meniscus1" x1="78" y1="480" x2="104" y2="480" stroke="#bae6fd" stroke-width="2.5" />
+          </g>
+          <g id="calMarkers1"></g>
+          <g id="pointer1" transform="translate(118, 480)">
+            <polygon points="0,0 6,-5 6,5" fill="#38bdf8" />
+            <rect x="6" y="-10" width="52" height="20" rx="4" fill="#0284c7" />
+            <text id="ptrText1" x="32" y="4" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">0.0</text>
+          </g>
+
+          <text x="227" y="14" text-anchor="middle" fill="#34d399" font-size="11" font-weight="800">TUBE 2 (A1)</text>
+          <rect x="203" y="34" width="8" height="446" rx="2" fill="url(#copperGrad)" />
+          <rect x="243" y="34" width="8" height="446" rx="2" fill="url(#copperGrad)" />
+          <rect x="214" y="34" width="26" height="446" rx="5" fill="#0f172a" stroke="#475569" stroke-width="2" />
+          <g clip-path="url(#tubeClip2)">
+            <rect id="waterRect2" x="214" y="480" width="26" height="0" fill="url(#waterGrad2)" />
+            <line id="meniscus2" x1="214" y1="480" x2="240" y2="480" stroke="#a7f3d0" stroke-width="2.5" />
+          </g>
+          <g id="calMarkers2"></g>
+          <g id="pointer2" transform="translate(254, 480)">
+            <polygon points="0,0 6,-5 6,5" fill="#34d399" />
+            <rect x="6" y="-10" width="52" height="20" rx="4" fill="#059669" />
+            <text id="ptrText2" x="32" y="4" text-anchor="middle" fill="#fff" font-size="10" font-weight="700">0.0</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="dual-readouts">
+        <div class="tube-card t1">
+          <div class="tc-title">Tube 1 (A0)</div>
+          <div class="tc-val"><span id="valCm1">--.-</span> <small>cm</small></div>
+          <div class="tc-sub"><span id="valTicks1">--</span> ticks &bull; <span id="valUs1">--</span> &mu;s &bull; <span id="valPf1">--</span> pF</div>
+        </div>
+        <div class="tube-card t2">
+          <div class="tc-title">Tube 2 (A1)</div>
+          <div class="tc-val"><span id="valCm2">--.-</span> <small>cm</small></div>
+          <div class="tc-sub"><span id="valTicks2">--</span> ticks &bull; <span id="valUs2">--</span> &mu;s &bull; <span id="valPf2">--</span> pF</div>
+        </div>
+      </div>
+
+      <div class="diff-bar">
+        <div><span class="k">&Delta;h (h1 &minus; h2):</span> <strong id="valDiff">--</strong> cm</div>
+        <div><span class="k">|&Delta;h|:</span> <strong id="valAbsDiff">--</strong> cm</div>
+        <div><span class="k">h1 / h2:</span> <strong id="valRatio">--</strong></div>
+      </div>
+
+      <div class="quick-actions">
+        <div class="slider-row">
+          <label for="emaSlider">Smoothing (&alpha; = <span id="emaVal">0.25</span>)</label>
+          <input type="range" id="emaSlider" min="0.05" max="1.0" step="0.05" value="0.25" />
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="btnTareBoth">Tare Both (0 cm)</button>
+          <button class="btn btn-ghost" id="btnResetTare">Reset Tare</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" id="btnToggleLog">Start CSV Log</button>
+          <a class="btn btn-ghost" id="btnDownloadCsv" href="/api/log/download">Download CSV (<span id="logCount">0</span>)</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="right-panel">
+      <nav class="tabs">
+        <button class="tab active" data-tab="tab-cal">Calibration Studio</button>
+        <button class="tab" data-tab="tab-hare">Hare&apos;s Apparatus Practical</button>
+        <button class="tab" data-tab="tab-live">Live Dual Waveform &amp; Console</button>
+        <button class="tab" data-tab="tab-wiring">Dual-Tube Wiring Diagram</button>
+      </nav>
+
+      <div id="tab-cal" class="tab-content active">
+        <div class="channel-bar">
+          <span>Active Channel to Calibrate:</span>
+          <div class="seg-btns">
+            <button class="seg-btn active" id="btnSelCh1" data-ch="1">Tube 1 (Pin A0)</button>
+            <button class="seg-btn" id="btnSelCh2" data-ch="2">Tube 2 (Pin A1)</button>
+          </div>
+        </div>
+
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>1. <span id="calChTitle">Tube 1</span> Settings</h2>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="inputTubeLen">Tube Length (cm)</label>
+                <input type="number" id="inputTubeLen" value="80" min="5" max="300" step="1" />
+              </div>
+              <div class="field">
+                <label for="inputRMohm">Charge Resistor R (M&Omega;)</label>
+                <input type="number" id="inputRMohm" value="0.22" min="0.01" max="50" step="0.01" />
+              </div>
+              <div class="field">
+                <label for="selectModel">Calibration Model</label>
+                <select id="selectModel">
+                  <option value="linear">Linear Regression (OLS)</option>
+                  <option value="piecewise">Piecewise Linear LUT</option>
+                  <option value="quadratic">Quadratic Polynomial Fit</option>
+                </select>
+              </div>
+              <div class="field align-end">
+                <button class="btn btn-primary" id="btnSaveSettings">Apply Settings</button>
+              </div>
+            </div>
+
+            <hr class="sep" />
+
+            <div class="card-header" style="margin-bottom:8px;">
+              <h2>2. Capture Calibration Point</h2>
+            </div>
+            <p class="hint">Set water in the selected tube to a known height on your 80 cm scale, let it settle ~2 s, then capture (15 bursts = 1,500 samples).</p>
+
+            <div class="quick-pills" id="quickHeights">
+              <button class="pill" data-cm="0">0 cm</button>
+              <button class="pill" data-cm="10">10 cm</button>
+              <button class="pill" data-cm="20">20 cm</button>
+              <button class="pill" data-cm="30">30 cm</button>
+              <button class="pill" data-cm="40">40 cm</button>
+              <button class="pill" data-cm="50">50 cm</button>
+              <button class="pill" data-cm="60">60 cm</button>
+              <button class="pill" data-cm="70">70 cm</button>
+              <button class="pill" data-cm="80">80 cm</button>
+            </div>
+
+            <div class="capture-row">
+              <div class="field">
+                <label for="inputCalCm">True Height (cm)</label>
+                <input type="number" id="inputCalCm" value="0" min="0" max="300" step="0.5" />
+              </div>
+              <div class="field">
+                <label for="inputCapCount">Bursts to Avg</label>
+                <input type="number" id="inputCapCount" value="15" min="3" max="50" step="1" />
+              </div>
+              <div class="field align-end">
+                <button class="btn btn-primary" id="btnCapturePoint">Capture Point</button>
+              </div>
+            </div>
+
+            <div id="captureProgressWrap" class="progress-wrap hidden">
+              <div class="progress-bar"><div id="captureProgressBar" class="progress-fill"></div></div>
+              <span id="captureProgressText">Capturing...</span>
+            </div>
+
+            <details class="manual-entry">
+              <summary>Manual point entry (optional)</summary>
+              <div class="capture-row" style="margin-top:8px;">
+                <div class="field">
+                  <label for="manualCm">Height (cm)</label>
+                  <input type="number" id="manualCm" value="0" step="0.1" />
+                </div>
+                <div class="field">
+                  <label for="manualTicks">Ticks</label>
+                  <input type="number" id="manualTicks" value="500" step="0.1" />
+                </div>
+                <div class="field align-end">
+                  <button class="btn btn-secondary" id="btnAddManual">Add Manual</button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>3. Calibration Curve &amp; Fit</h2>
+              <button class="btn btn-accent" id="btnSyncArduino">Save Both Tubes to EEPROM</button>
+            </div>
+
+            <div class="fit-summary">
+              <div><span class="k">Model:</span> <strong id="fitEq">--</strong></div>
+              <div class="fit-stats">
+                <span>R&sup2; = <strong id="fitR2">--</strong></span>
+                <span>RMSE = <strong id="fitRmse">--</strong> cm</span>
+                <span>Sensitivity = <strong id="fitSens">--</strong> ticks/cm (<strong id="fitPfCm">--</strong> pF/cm)</span>
+              </div>
+            </div>
+
+            <canvas id="calCanvas" width="560" height="250" class="chart-canvas"></canvas>
+
+            <div class="table-actions">
+              <h3>Recorded Points (<span id="tblChLabel">Tube 1</span>)</h3>
+              <button class="btn btn-danger btn-sm" id="btnClearCal">Clear Channel Points</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>True (cm)</th><th>Ticks</th><th>Time (&mu;s)</th><th>Cap (pF)</th><th>Pred (cm)</th><th>Err (cm)</th><th></th>
+                  </tr>
+                </thead>
+                <tbody id="calTableBody">
+                  <tr><td colspan="8" class="empty-cell">No points captured yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-hare" class="tab-content">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <h2>Hare&apos;s Apparatus Geometry &amp; Step Capture</h2>
+            </div>
+            <p class="hint">
+              <strong>H_w = (y_0 + h_w(t)) &minus; h_w(b)</strong> and <strong>H_l = (y_0 + h_l(t)) &minus; h_l(b)</strong>.
+              Pull the syringe slowly, wait ~3 s for menisci to settle, and capture each step.
+            </p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="hareY0">Tube 0-Mark Above Beaker Bottom y_0 (cm)</label>
+                <input type="number" id="hareY0" value="8.0" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="hareHb0">Initial Beaker Height h_b0 (cm)</label>
+                <input type="number" id="hareHb0" value="6.5" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="hareRhoW">Water Density &rho;_w (g/cm&sup3;)</label>
+                <input type="number" id="hareRhoW" value="0.9980" step="0.0001" />
+              </div>
+              <div class="field align-end">
+                <button class="btn btn-secondary" id="btnHareConfig">Update Parameters</button>
+              </div>
+            </div>
+
+            <hr class="sep" />
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="hareHwb">Water Beaker h_w(b) (cm)</label>
+                <input type="number" id="hareHwb" value="6.5" step="0.05" />
+              </div>
+              <div class="field">
+                <label for="hareHlb">CuSO4 Beaker h_l(b) (cm)</label>
+                <input type="number" id="hareHlb" value="6.5" step="0.05" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label for="hareNote">Step Note</label>
+              <input type="text" id="hareNote" placeholder="e.g. Baseline / Syringe suction step 1" />
+            </div>
+            <div class="btn-row" style="margin-top:10px;">
+              <button class="btn btn-primary" id="btnHareRecord">Capture Syringe Step</button>
+              <button class="btn btn-secondary" id="btnHareDemo">Load Practical Demo</button>
+            </div>
+            <div class="btn-row" style="margin-top:8px;">
+              <a class="btn btn-accent" href="/api/hare/export_xlsx">Export Practical Excel (.xlsx)</a>
+              <button class="btn btn-danger" id="btnHareClear">Clear Trials</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>H_w vs H_l Graph &amp; CuSO4 Density</h2>
+            </div>
+            <div class="fit-summary">
+              <div><span class="k">Hydrostatic Fit:</span> <strong id="hareEq">Capture &ge; 2 syringe steps</strong></div>
+              <div class="fit-stats">
+                <span>Slope m (&rho;_l/&rho;_w) = <strong id="hareSlope">--</strong></span>
+                <span>R&sup2; = <strong id="hareR2">--</strong></span>
+                <span>&rho;_CuSO4 = <strong id="hareRhoL">--</strong> g/cm&sup3;</span>
+              </div>
+            </div>
+            <canvas id="hareCanvas" width="560" height="240" class="chart-canvas"></canvas>
+
+            <div class="table-wrap" style="margin-top:10px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th><th>h_w(t)</th><th>h_l(t)</th><th>h_w(b)</th><th>h_l(b)</th><th>H_w</th><th>H_l</th><th>&rho;_l</th><th></th>
+                  </tr>
+                </thead>
+                <tbody id="hareTableBody">
+                  <tr><td colspan="9" class="empty-cell">No trials recorded yet. Click Capture Syringe Step or Load Practical Demo.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-live" class="tab-content">
+        <div class="card">
+          <div class="card-header">
+            <h2>Simultaneous Dual-Tube Height Waveform (cm)</h2>
+            <div class="stats-inline">
+              <span style="color:#38bdf8;">&#9632; Tube 1 (A0)</span>
+              <span style="color:#34d399;">&#9632; Tube 2 (A1)</span>
+            </div>
+          </div>
+          <canvas id="liveCanvas" width="900" height="300" class="chart-canvas"></canvas>
+        </div>
+
+        <div class="card" style="margin-top:16px;">
+          <div class="card-header">
+            <h2>Arduino Serial Diagnostics &amp; Commands</h2>
+            <div class="btn-row">
+              <button class="btn btn-secondary btn-sm" onclick="sendSerialCmd('PING')">PING</button>
+              <button class="btn btn-secondary btn-sm" onclick="sendSerialCmd('GET_CAL')">GET_CAL</button>
+              <button class="btn btn-danger btn-sm" onclick="sendSerialCmd('RESET_CAL')">RESET_CAL</button>
+            </div>
+          </div>
+          <div class="serial-console" id="serialConsole"></div>
+          <div class="cmd-bar">
+            <input type="text" id="serialInput" placeholder="Send raw command (e.g. GET_CAL, SET_R,1,0.22, PING)..." />
+            <button class="btn btn-primary" id="btnSendSerial">Send</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-wiring" class="tab-content">
+        <div class="card">
+          <div class="card-header">
+            <h2>Dual-Tube Wiring Diagram: Shared V_ref (D6) + Tube 1 (A0) + Tube 2 (A1)</h2>
+          </div>
+
+          <div class="svg-wrap">
+            <svg viewBox="0 0 940 480" class="wiring-svg" xmlns="http://www.w3.org/2000/svg">
+              <rect width="940" height="480" rx="10" fill="#0b1220" />
+              <rect x="30" y="60" width="230" height="350" rx="12" fill="#0f3b5c" stroke="#38bdf8" stroke-width="2.5" />
+              <text x="145" y="95" text-anchor="middle" fill="#e0f2fe" font-size="16" font-weight="800">ARDUINO UNO</text>
+              <text x="145" y="114" text-anchor="middle" fill="#7dd3fc" font-size="11">Analog Comparator + ACME</text>
+
+              <rect x="42" y="145" width="70" height="24" rx="4" fill="#7f1d1d" stroke="#f87171" />
+              <text x="77" y="161" text-anchor="middle" fill="#fecaca" font-size="12" font-weight="700">5V</text>
+              <rect x="42" y="190" width="70" height="24" rx="4" fill="#1e293b" stroke="#94a3b8" />
+              <text x="77" y="206" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700">GND</text>
+
+              <rect x="155" y="145" width="96" height="26" rx="4" fill="#312e81" stroke="#a78bfa" />
+              <text x="203" y="162" text-anchor="middle" fill="#ede9fe" font-size="11.5" font-weight="700">D6 (AIN0 +)</text>
+              <rect x="155" y="235" width="96" height="26" rx="4" fill="#0c4a6e" stroke="#38bdf8" />
+              <text x="203" y="252" text-anchor="middle" fill="#e0f2fe" font-size="11.5" font-weight="700">A0 (Tube 1)</text>
+              <rect x="155" y="325" width="96" height="26" rx="4" fill="#064e3b" stroke="#34d399" />
+              <text x="203" y="342" text-anchor="middle" fill="#d1fae5" font-size="11.5" font-weight="700">A1 (Tube 2)</text>
+              <text x="145" y="388" text-anchor="middle" fill="#94a3b8" font-size="10">D7 is unused in dual mode</text>
+
+              <path d="M 112 157 L 128 157 L 128 32 L 540 32" fill="none" stroke="#ef4444" stroke-width="2.5" />
+              <text x="290" y="24" fill="#fca5a5" font-size="11" font-weight="700">+5V Bus</text>
+
+              <path d="M 335 32 L 335 80" fill="none" stroke="#ef4444" stroke-width="2" />
+              <rect x="317" y="80" width="36" height="44" rx="4" fill="#1e293b" stroke="#a78bfa" stroke-width="2" />
+              <text x="335" y="106" text-anchor="middle" fill="#ddd6fe" font-size="10.5" font-weight="700">10 k&Omega;</text>
+              <path d="M 335 124 L 335 158 L 251 158" fill="none" stroke="#a78bfa" stroke-width="2.5" />
+              <circle cx="335" cy="158" r="4" fill="#a78bfa" />
+              <text x="350" y="153" fill="#ddd6fe" font-size="10.5" font-weight="700">V_ref = 2.50 V</text>
+              <path d="M 335 158 L 335 180" fill="none" stroke="#a78bfa" stroke-width="2" />
+              <rect x="317" y="180" width="36" height="44" rx="4" fill="#1e293b" stroke="#a78bfa" stroke-width="2" />
+              <text x="335" y="206" text-anchor="middle" fill="#ddd6fe" font-size="10.5" font-weight="700">10 k&Omega;</text>
+              <path d="M 335 224 L 335 438" fill="none" stroke="#94a3b8" stroke-width="2" />
+
+              <path d="M 455 32 L 455 100" fill="none" stroke="#ef4444" stroke-width="2" />
+              <rect x="435" y="100" width="40" height="54" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+              <text x="455" y="124" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-weight="700">R_c1</text>
+              <text x="455" y="139" text-anchor="middle" fill="#38bdf8" font-size="10">220 k&Omega;</text>
+              <path d="M 455 154 L 455 248" fill="none" stroke="#38bdf8" stroke-width="2.5" />
+              <circle cx="455" cy="248" r="4" fill="#38bdf8" />
+              <path d="M 251 248 L 625 248" fill="none" stroke="#38bdf8" stroke-width="2.5" />
+
+              <path d="M 540 32 L 540 100" fill="none" stroke="#ef4444" stroke-width="2" />
+              <rect x="520" y="100" width="40" height="54" rx="4" fill="#1e293b" stroke="#34d399" stroke-width="2" />
+              <text x="540" y="124" text-anchor="middle" fill="#a7f3d0" font-size="10.5" font-weight="700">R_c2</text>
+              <text x="540" y="139" text-anchor="middle" fill="#34d399" font-size="10">220 k&Omega;</text>
+              <path d="M 540 154 L 540 338" fill="none" stroke="#34d399" stroke-width="2.5" />
+              <circle cx="540" cy="338" r="4" fill="#34d399" />
+              <path d="M 251 338 L 785 338" fill="none" stroke="#34d399" stroke-width="2.5" />
+
+              <path d="M 42 202 L 18 202 L 18 438 L 870 438" fill="none" stroke="#94a3b8" stroke-width="2.5" />
+              <text x="260" y="458" fill="#cbd5e1" font-size="11" font-weight="700">Common Ground (GND)</text>
+
+              <g transform="translate(625, 70)">
+                <text x="45" y="-12" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="800">TUBE 1 (80 cm)</text>
+                <rect x="14" y="0" width="12" height="310" rx="2" fill="#f59e0b" />
+                <rect x="28" y="0" width="34" height="310" rx="5" fill="#0f172a" stroke="#64748b" stroke-width="2" />
+                <rect x="30" y="120" width="30" height="188" rx="4" fill="#0284c7" opacity="0.85" />
+                <rect x="64" y="0" width="12" height="310" rx="2" fill="#d97706" />
+                <path d="M 0 178 L 14 178" stroke="#38bdf8" stroke-width="2.5" />
+                <path d="M 70 310 L 70 368" stroke="#94a3b8" stroke-width="2.5" />
+              </g>
+
+              <g transform="translate(785, 70)">
+                <text x="45" y="-12" text-anchor="middle" fill="#34d399" font-size="12" font-weight="800">TUBE 2 (80 cm)</text>
+                <rect x="14" y="0" width="12" height="310" rx="2" fill="#f59e0b" />
+                <rect x="28" y="0" width="34" height="310" rx="5" fill="#0f172a" stroke="#64748b" stroke-width="2" />
+                <rect x="30" y="170" width="30" height="138" rx="4" fill="#059669" opacity="0.85" />
+                <rect x="64" y="0" width="12" height="310" rx="2" fill="#d97706" />
+                <path d="M 0 268 L 14 268" stroke="#34d399" stroke-width="2.5" />
+                <path d="M 70 310 L 70 368" stroke="#94a3b8" stroke-width="2.5" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="info-box" style="margin-top:14px;">
+            <h3>Dual-Tube / Beaker Testing Setup (No External Comparator Needed)</h3>
+            <ul>
+              <li><code>10 k&Omega; + 10 k&Omega;</code> reference divider on <strong><code>D6 (AIN0 +)</code></strong> (<code>2.50 V</code>).</li>
+              <li><strong>Tube/Beaker 1:</strong> <code>5V &rarr; 220 k&Omega; (R_c1) &rarr; A0</code> and Strip 1A to <code>A0</code> (Strip 1B to <code>GND</code>).</li>
+              <li><strong>Tube/Beaker 2:</strong> <code>5V &rarr; 220 k&Omega; (R_c2) &rarr; A1</code> and Strip 2A to <code>A1</code> (Strip 2B to <code>GND</code>).</li>
+              <li><strong>Active Guard Shield:</strong> While measuring Tube 1 on <code>A0</code>, the Uno holds <code>A1</code> at <code>0 V (GND)</code> as a shield — and vice-versa.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

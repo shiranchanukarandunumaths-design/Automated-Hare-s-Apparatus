@@ -1,0 +1,40 @@
+{
+  "ema_alpha": 0.25,
+  "ch1": {
+    "tube_length_cm": 9.5,
+    "r_charge_mohm": 0.22,
+    "model_type": "linear",
+    "tare_offset_cm": 0.0,
+    "linear": {
+      "zero_ticks": 252.223,
+      "slope_cm_per_tick": 0.6197798305935137
+    },
+    "points": []
+  },
+  "ch2": {
+    "tube_length_cm": 9.5,
+    "r_charge_mohm": 0.22,
+    "model_type": "linear",
+    "tare_offset_cm": 0.0,
+    "linear": {
+      "zero_ticks": 180.00800000000004,
+      "slope_cm_per_tick": -766.6666666652721
+    },
+    "points": [
+      {
+        "cm": 2.3,
+        "ticks": 180.005,
+        "us": 11.25,
+        "pf": 73.78,
+        "std_ticks": 0.007
+      },
+      {
+        "cm": 0.0,
+        "ticks": 180.008,
+        "us": 11.25,
+        "pf": 73.78,
+        "std_ticks": 0.017
+      }
+    ]
+  }
+}
